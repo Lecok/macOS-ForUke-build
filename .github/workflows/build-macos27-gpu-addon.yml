@@ -279,9 +279,12 @@ jobs:
                       fmt=plistlib.FMT_XML,
                   )
               )
-              (jobs / 'org.unixnu.icon-cache.generation.plist').write_bytes(
-                  plistlib.dumps(bbr.icon_cache_job(), fmt=plistlib.FMT_XML)
-              )
+              if hasattr(bbr, 'icon_cache_job'):
+                  (jobs / 'org.unixnu.icon-cache.generation.plist').write_bytes(
+                      plistlib.dumps(bbr.icon_cache_job(), fmt=plistlib.FMT_XML)
+                  )
+              else:
+                  print('icon_cache_job is not present in this core; skipping the icon-cache job')
 
               manual = work / 'desktop-share'
               manual.mkdir()
