@@ -211,9 +211,9 @@ data_gib = 80                    # 128 GB unit: 80 GiB seed + 16.4 GiB root + 1 
 skip_setup = false
 # gpu_addon = false
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
-bluetooth_tool = "scripts/build-bluetooth-userspace.py"
-bluetooth_target = "macos27"
-enabled = false
+# bluetooth_tool = "scripts/build-bluetooth-userspace.py"  # disabled for the desktop-addon build; boot args keep bluetooth=0
+# bluetooth_target = "macos27"
+enabled = true
 
 [kernel]
 defconfig = "uke_defconfig"
