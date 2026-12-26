@@ -102,11 +102,12 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake ninja mtools unifdef bison pkgconf blacktop/tap/ipsw
+          brew install dtc llvm lld cmake ninja mtools unifdef bison pkgconf glslang shaderc spirv-tools flex blacktop/tap/ipsw
           {
             echo "/opt/homebrew/opt/llvm/bin"
             echo "/opt/homebrew/opt/lld/bin"
             echo "/opt/homebrew/opt/bison/bin"
+            echo "/opt/homebrew/opt/flex/bin"
           } >> "$GITHUB_PATH"
 
       - name: layout
@@ -127,6 +128,106 @@ jobs:
         run: |
           set -euo pipefail
           ./unixnu fetch -D ../device
+
+
+      - name: Install Rust 1.98.0 with rust-src
+        run: |
+          set -x
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.98.0 --profile minimal --component rust-src
+          else
+            rustup self update || true
+            rustup toolchain install 1.98.0 --profile minimal --component rust-src
+          fi
+          if [ -d "$HOME/.cargo/bin" ]; then
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          if command -v brew >/dev/null 2>&1 && brew --prefix rustup >/dev/null 2>&1; then
+            RUSTUP_BIN="$(brew --prefix rustup)/bin"
+            echo "$RUSTUP_BIN" >> "$GITHUB_PATH"
+            export PATH="$RUSTUP_BIN:$PATH"
+          fi
+          which rustup cargo rustc
+          cargo +1.98.0 --version
+          rustc +1.98.0 --version
+          which llvm-as llvm-objcopy glslc spirv-val glslangValidator ninja pkg-config python3
+          python3 --version
+
+      - name: patch build-turnip-darwin macos27 compile flags
+        working-directory: UniXNU
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('scripts/build-turnip-darwin.py')
+          s = p.read_text()
+          old = "'-fstack-protector-strong']"
+          assert old in s
+          p.write_text(s.replace(old, "'-fstack-protector-strong', '-DHAVE_DLFCN_H=1', '-D_DARWIN_C_SOURCE=1']", 1))
+          PY
+
+      - name: Prepare Mesa checkout and record Adreno 732 (0x43030b00) patch
+        working-directory: UniXNU
+        run: |
+          python3 - <<'PY'
+          import difflib
+          import importlib.util
+          import json
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import sys
+
+          sys.path.insert(0, 'scripts')
+          from mesa_patch_identity import validate_recorded_patches
+
+          spec = importlib.util.spec_from_file_location('build_boot_runtime', 'scripts/build-boot-runtime.py')
+          bbr = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(bbr)
+
+          inputs_path = Path('scripts/data/adreno-compiler-inputs.json')
+          pins = json.loads(inputs_path.read_text())
+          mesa = Path('.cache/mesa-work')
+          if mesa.exists():
+              shutil.rmtree(mesa)
+          bbr.checkout(mesa, pins['mesa'])
+          for patch in pins['patches']:
+              subprocess.run(['git', '-C', str(mesa), 'apply', str(Path(patch).resolve())], check=True)
+
+          fd_dev = (mesa / 'src/freedreno/common/freedreno_devices.py').read_text()
+          if '0x43030b00' not in fd_dev.lower():
+              raise SystemExit('0x43030b00 (Adreno 732) absent from pinned Mesa freedreno_devices.py!')
+          print('Verified 0x43030b00 present in freedreno_devices.py')
+
+          rel = 'src/freedreno/vulkan/tu_knl_darwin.cc'
+          target = mesa / rel
+          old = target.read_text()
+          anchor = '   if (info->chip_id == 0x43050a01)\n      device->dev_id.gpu_id = 740;\n'
+          assert anchor in old, f'{rel} anchor not found after applying recorded patches'
+          replacement = (
+              '   if (info->chip_id == 0x43050a01)\n'
+              '      device->dev_id.gpu_id = 740;\n'
+              '   else if (info->chip_id == 0x43030b00)\n'
+              '      device->dev_id.gpu_id = 735;\n'
+          )
+          new = old.replace(anchor, replacement, 1)
+          diff_lines = list(difflib.unified_diff(
+              old.splitlines(keepends=True),
+              new.splitlines(keepends=True),
+              fromfile='a/' + rel,
+              tofile='b/' + rel,
+              n=3,
+          ))
+          patch_rel = 'patches/mesa/turnip-uke-a732-chip-id.patch'
+          patch_file = Path(patch_rel)
+          patch_file.write_text(f'diff --git a/{rel} b/{rel}\n' + ''.join(diff_lines))
+          subprocess.run(['git', '-C', str(mesa), 'apply', str(patch_file.resolve())], check=True)
+
+          pins['patches'].append(patch_rel)
+          inputs_path.write_text(json.dumps(pins, indent=2) + '\n')
+          validate_recorded_patches(Path('.').resolve(), mesa.resolve(), pins)
+          print('Recorded and validated', patch_rel)
+          PY
 
       - name: platform seed
         env:
