@@ -214,6 +214,8 @@ trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,A
 # bluetooth_tool = "scripts/build-bluetooth-userspace.py"  # disabled for the desktop-addon build; boot args keep bluetooth=0
 # bluetooth_target = "macos27"
 enabled = true
+boot_shims = true
+# desktop jobs from the standalone addon workflow are optional; the boot shim is required for apfs-boot-shim=1
 
 [kernel]
 defconfig = "uke_defconfig"
