@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       data_gib:
-        description: "Logical APFS container size in GiB (must fit uke 225 GiB userdata)"
+        description: "Logical APFS container size in GiB (recommended: 128GB->80, 256GB->192, 512GB->400; must leave >=20 GiB for macOS root + logs)"
         required: false
         default: "192"
       volume_uuid:
@@ -31,6 +31,8 @@ jobs:
       - name: Check out the device repository
         uses: actions/checkout@v4
         with:
+          repository: TongHuaQWQ/UniXNU-uke-macOS
+          ref: main
           path: UniXNU-uke
 
       - name: Check out UniXNU (macos)
@@ -61,19 +63,13 @@ jobs:
       - name: Host tools
         run: brew install openssl@3 ipsw
 
-      - name: Fetch the SM7675 SoC source into the unixnu cache
-        working-directory: UniXNU
-        run: |
-          set -euo pipefail
-          ./unixnu fetch sm7675 -D ../UniXNU-uke
-
       - name: Fetch the macOS 27.3 OS member
         working-directory: UniXNU
         run: |
           set -euo pipefail
           ./unixnu ipsw fetch OS -D ../UniXNU-uke | tee /tmp/os-member.txt
 
-      - name: Build the 192 GiB macOS Data seed
+      - name: Build the ${{ inputs.data_gib || '192' }} GiB macOS Data seed
         working-directory: UniXNU
         run: |
           set -euo pipefail
@@ -99,7 +95,7 @@ jobs:
       - name: Upload the macOS Data seed
         uses: actions/upload-artifact@v4
         with:
-          name: uke-macos-data-seed-192g
+          name: uke-macos-data-seed-${{ inputs.data_gib || '192' }}g
           path: |
             UniXNU/build/macos-data-seed/data.dbr
             UniXNU/build/macos-data-seed/data.dbr.sha256
