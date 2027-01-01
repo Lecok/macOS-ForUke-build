@@ -63,6 +63,12 @@ jobs:
       - name: Host tools
         run: brew install openssl@3 ipsw
 
+      - name: Fetch the SoC/driver cache before reading the IPSW
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          ./unixnu fetch -D ../UniXNU-uke
+
       - name: Fetch the macOS 27.3 OS member
         working-directory: UniXNU
         run: |
